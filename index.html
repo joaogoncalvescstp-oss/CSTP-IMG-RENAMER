@@ -200,9 +200,9 @@ footer{text-align:center;color:var(--muted);font-size:.74rem;padding-top:2rem;bo
   <div id="datebar">
     <label for="gdate">Survey Date</label>
     <input type="date" id="gdate"/>
-    <label for="city-id">City / PLSS ID</label>
-    <input type="text" id="city-id" placeholder="e.g. Plss049"/>
-    <span class="exif-note">EXIF dates show <span class="ebadge">EXIF</span> — click to use per image.</span>
+    <label for="city-id">City ID</label>
+    <input type="text" id="city-id" placeholder="e.g. 049 or 0400" maxlength="4"/>
+    <span class="exif-note">Format: <span class="ebadge">Plss001-300</span> or <span class="ebadge">MON0001+</span></span>
   </div>
 
   <div id="dropzone">
@@ -255,22 +255,45 @@ footer{text-align:center;color:var(--muted);font-size:.74rem;padding-top:2rem;bo
 'use strict';
 
 /* ══════════════════════════════════════════════════════════════
-   SEQUENCE LABELS
+   SURVEY DATABASE & SEQUENCE LABELS
    ══════════════════════════════════════════════════════════════ */
 const SEQ = (() => {
-  const list = [
-    'Monument Close-up',
-    'Looking North','Looking West','Looking South','Looking East'
+  const seq = [
+    ['Monument Close-up', 'Monument_Closeup'],
+    ['Looking North', 'LookingN'],
+    ['Looking West', 'LookingW'],
+    ['Looking South', 'LookingS'],
+    ['Looking East', 'LookingE']
   ];
-  for (let i = 0; i < 26; i++) {
-    const L = String.fromCharCode(65 + i);
-    list.push(`Tie ${L}`, `Tie ${L} Close-up`);
+  for (let i = 65; i <= 90; i++) {
+    const L = String.fromCharCode(i);
+    seq.push([`Tie ${L}`, `Tie${L}`]);
+    seq.push([`Tie ${L} Close-up`, `Tie${L}_Cls`]);
   }
+  seq.push(['Extra 1', 'Extra_1']);
+
   function label(n) {
-    return n < list.length ? list[n] : `Extra_${n - list.length + 1}`;
+    return n < seq.length ? seq[n][0] : `Extra_${n - seq.length + 1}`;
   }
-  return { list, label };
+  function shortLabel(n) {
+    return n < seq.length ? seq[n][1] : `Extra_${n - seq.length + 1}`;
+  }
+  function allShortLabels() {
+    return seq.map(s => s[1]).concat(Array.from({length:10}, (_,i) => `Extra_${i+1}`));
+  }
+  return { seq, label, shortLabel, allShortLabels };
 })();
+
+function cityPrefix() {
+  const n = parseInt(document.getElementById('city-id').value, 10);
+  return (!isNaN(n) && n >= 1 && n <= 300) ? 'Plss' : 'MON';
+}
+
+function formatCityId(raw) {
+  const n = parseInt(raw, 10);
+  if (isNaN(n) || n < 1 || n > 9999) return '';
+  return n >= 1 && n <= 300 ? String(n).padStart(3, '0') : String(n).padStart(4, '0');
+}
 
 
 /* ══════════════════════════════════════════════════════════════
@@ -401,32 +424,28 @@ function toast(msg, type='inf') {
 
 
 /* ══════════════════════════════════════════════════════════════
-   LABEL FORMATTER  →  filename-safe short form
-   Monument Close-up    → Monument_Closeup
-   Looking North/W/S/E  → LookingN / LookingW / LookingS / LookingE
-   Tie A                → TieA
-   Tie A Close-up       → TieA_Cls
-   Extra_1              → Extra_1
+   FILE NAMING FORMAT  →  Label_CityPrefixCityID_Date.jpg
+   Monument_Closeup_Plss049_20240623.jpg
+   LookingN_Plss049_20240623.jpg
+   TieA_Plss049_20240623.jpg
+   Extra_1_MON1234_20240623.jpg
    ══════════════════════════════════════════════════════════════ */
-function formatLabel(label) {
-  if (!label) return 'Unknown';
-  if (label === 'Monument Close-up') return 'Monument_Closeup';
-  const dir = { 'Looking North':'LookingN','Looking West':'LookingW',
-                'Looking South':'LookingS','Looking East':'LookingE' };
-  if (dir[label]) return dir[label];
-  const tc = label.match(/^Tie ([A-Z]) Close-up$/);
-  if (tc) return `Tie${tc[1]}_Cls`;
-  const t  = label.match(/^Tie ([A-Z])$/);
-  if (t)  return `Tie${t[1]}`;
-  return label.replace(/\s+/g,'_').replace(/[<>:"/\\|?*]/g,'');
+function getShortLabel(displayLabel) {
+  for (let i = 0; i < SEQ.seq.length; i++) {
+    if (SEQ.seq[i][0] === displayLabel) return SEQ.seq[i][1];
+  }
+  return displayLabel.replace(/\s+/g,'_').replace(/[<>:"/\\|?*]/g,'');
 }
 
 function buildFilename(label, img) {
+  const shortLabel = getShortLabel(label);
   const raw  = (img.exifDate && img.useExif ? img.exifDate
                 : document.getElementById('gdate').value || '');
   const date = raw.replace(/-/g,'') || 'YYYYMMDD';
-  const city = (document.getElementById('city-id').value || '').trim();
-  return [formatLabel(label), city, date].filter(Boolean).join('_') + '.jpg';
+  const formattedCity = formatCityId(document.getElementById('city-id').value || '');
+
+  if (!formattedCity) return `${shortLabel}_${date}.jpg`;
+  return `${shortLabel}_${cityPrefix()}${formattedCity}_${date}.jpg`;
 }
 
 
@@ -462,17 +481,17 @@ const UI = (() => {
   let dragSrcId = -1, dragSrcIdx = -1;
 
   // Legend
-  lpanel.innerHTML = SEQ.list.map((s,i) =>
-    `<div>${i+1}. <strong>${s}</strong></div>`).join('');
+  lpanel.innerHTML = SEQ.seq.map((s,i) =>
+    `<div>${i+1}. <strong>${s[0]}</strong> (${s[1]})</div>`).join('');
   ltoggle.onclick = () => {
     lpanel.classList.toggle('open');
     ltoggle.textContent = lpanel.classList.contains('open') ? 'Hide legend' : 'Show legend';
   };
 
   function buildOpts(cur) {
-    const all = [...SEQ.list, ...Array.from({length:10},(_,i)=>`Extra_${i+1}`)];
-    if (cur && !all.includes(cur)) all.push(cur);
-    return all.map(l => `<option value="${l}"${l===cur?' selected':''}>${l}</option>`).join('');
+    const displayLabels = SEQ.seq.map(s => s[0]).concat(Array.from({length:10},(_,i)=>`Extra_${i+1}`));
+    if (cur && !displayLabels.includes(cur)) displayLabels.push(cur);
+    return displayLabels.map(l => `<option value="${l}"${l===cur?' selected':''}>${l}</option>`).join('');
   }
 
   /* ── RENDER ── */
@@ -686,8 +705,11 @@ const Exporter = (() => {
     if (!confirm('Clear all images?')) return;
     State.clear(); UI.render(); toast('Cleared.', 'inf');
   });
-  document.getElementById('gdate').addEventListener('change',  () => UI.render());
-  document.getElementById('city-id').addEventListener('input', () => UI.render());
+  document.getElementById('gdate').addEventListener('change', () => UI.render());
+  document.getElementById('city-id').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/[^\d]/g, '').slice(0, 4);
+    UI.render();
+  });
 
   function getItems() { return buildGridItems(State.all()); }
 
@@ -808,9 +830,12 @@ const Exporter = (() => {
   }
 
   function buildBlankFilename(label) {
-    const date = (document.getElementById('gdate').value || '').replace(/-/g,'') || 'MM/DD/YYYY';
-    const city = (document.getElementById('city-id').value || '').trim();
-    return [formatLabel(label), city, date].filter(Boolean).join('_') + '_NOT-RECORDED.jpg';
+    const shortLabel = getShortLabel(label);
+    const date = (document.getElementById('gdate').value || '').replace(/-/g,'') || 'YYYYMMDD';
+    const formattedCity = formatCityId(document.getElementById('city-id').value || '');
+
+    if (!formattedCity) return `${shortLabel}_${date}_NOT-RECORDED.jpg`;
+    return `${shortLabel}_${cityPrefix()}${formattedCity}_${date}_NOT-RECORDED.jpg`;
   }
 
   function dl(blob, name) {
