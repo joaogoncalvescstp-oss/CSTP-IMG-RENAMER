@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SurveySnap — Photo Renamer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root {
+  --bg:#0e1117; --surface:#161c27; --card:#1d2535; --border:#2a3447;
+  --accent:#f5a623; --blue:#3b82f6; --red:#ef4444;
+  --green:#22c55e; --warn:#f59e0b; --text:#e8edf5; --muted:#7a8ba0;
+  --r:10px;
+  --fh:'Syne',sans-serif; --fb:'DM Sans',sans-serif; --fm:'JetBrains Mono',monospace;
+}
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{font-size:15px}
+body{background:var(--bg);color:var(--text);font-family:var(--fb);min-height:100vh;line-height:1.6}
+button,input,select{font-family:var(--fb);cursor:pointer}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:var(--surface)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px}
+
+#app{max-width:1300px;margin:0 auto;padding:0 1.5rem 4rem}
+
+/* HEADER */
+header{display:flex;align-items:center;justify-content:space-between;padding:1.8rem 0 1.4rem;border-bottom:1px solid var(--border);gap:1rem;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:.75rem}
+.logo-icon{width:40px;height:40px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1.3rem}
+.logo h1{font-family:var(--fh);font-size:1.35rem;font-weight:800;letter-spacing:-.02em;line-height:1}
+.logo p{font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.hact{display:flex;gap:.6rem;flex-wrap:wrap}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:.4rem;padding:.48rem 1rem;border-radius:var(--r);font-size:.82rem;font-weight:600;border:none;white-space:nowrap;transition:filter .15s,transform .1s}
+.btn:active{transform:scale(.97)}
+.btn:hover{filter:brightness(1.12)}
+.btn:disabled{opacity:.4;cursor:not-allowed;filter:none}
+.b-amber{background:var(--accent);color:#111}
+.b-blue {background:var(--blue);color:#fff}
+.b-ghost{background:var(--card);color:var(--text);border:1px solid var(--border)}
+.b-red  {background:var(--red);color:#fff}
+
+/* DATE / CITY BAR */
+#datebar{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:1rem 1.25rem;margin:1.25rem 0;display:flex;align-items:center;gap:1.2rem;flex-wrap:wrap}
+#datebar label{font-size:.8rem;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+#datebar input{background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:.4rem .75rem;font-size:.88rem}
+#datebar input:focus{outline:none;border-color:var(--accent)}
+#city-id{width:140px}
+.exif-note{font-size:.78rem;color:var(--muted);margin-left:auto}
+.ebadge{display:inline-block;background:rgba(245,166,35,.15);color:var(--accent);border:1px solid rgba(245,166,35,.3);border-radius:4px;padding:1px 6px;font-size:.72rem;font-family:var(--fm);margin-left:.3rem}
+
+/* DROP ZONE */
+#dropzone{border:2px dashed var(--border);border-radius:14px;padding:3rem 2rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;background:var(--surface);margin-bottom:1rem}
+#dropzone.over{border-color:var(--accent);background:rgba(245,166,35,.06)}
+#dropzone h2{font-family:var(--fh);font-size:1.15rem;margin-bottom:.4rem}
+#dropzone p{color:var(--muted);font-size:.85rem}
+.dico{font-size:2.8rem;margin-bottom:.75rem}
+#filein{display:none}
+.browse{color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+
+/* STATS */
+#statsbar{display:none;align-items:center;gap:.8rem;margin:.5rem 0 .75rem;flex-wrap:wrap}
+.chip{background:var(--card);border:1px solid var(--border);border-radius:99px;padding:.22rem .8rem;font-size:.78rem;font-weight:500;color:var(--muted)}
+.chip b{color:var(--text);font-weight:700}
+.chip.warn{border-color:rgba(245,158,11,.4)}.chip.warn b{color:var(--warn)}
+
+/* LEGEND */
+#ltoggle{font-size:.78rem;color:var(--blue);background:none;border:none;text-decoration:underline;cursor:pointer}
+#lpanel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:.85rem 1.1rem;margin-bottom:1rem;display:none;font-size:.8rem;color:var(--muted);line-height:1.9;columns:4;gap:1.5rem}
+#lpanel.open{display:block}
+#lpanel strong{color:var(--text);font-family:var(--fm)}
+
+/* GRID */
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(186px,1fr));gap:.85rem;margin-top:.5rem}
+
+/* ── PHOTO CARD ── */
+.img-card{
+  background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  overflow:hidden;display:flex;flex-direction:column;position:relative;
+  transition:border-color .15s,box-shadow .15s;cursor:grab;user-select:none
+}
+.img-card:active{cursor:grabbing}
+.img-card.drag-src{opacity:.3;border-color:var(--accent)}
+.img-card.drag-over{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue)}
+
+.thumb{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg);pointer-events:none}
+.pos-badge{position:absolute;top:.45rem;left:.45rem;background:rgba(0,0,0,.75);color:var(--text);border-radius:5px;font-family:var(--fm);font-size:.68rem;padding:1px 5px;pointer-events:none}
+.exif-badge{position:absolute;top:.45rem;right:.45rem;background:rgba(245,166,35,.9);color:#111;border-radius:4px;font-size:.6rem;font-weight:700;padding:1px 5px;cursor:pointer;display:none}
+.drag-h{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);font-size:1.1rem;opacity:0;transition:opacity .15s;pointer-events:none;text-shadow:0 1px 6px rgba(0,0,0,.9)}
+.img-card:hover .drag-h{opacity:.4}
+
+.cbody{padding:.5rem .65rem .45rem;display:flex;flex-direction:column;gap:.28rem;flex:1}
+.c-top{display:flex;align-items:center;gap:.35rem}
+.c-orig{font-size:.67rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--fm);flex:1;min-width:0}
+.c-new{font-size:.72rem;color:var(--accent);font-family:var(--fm);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-sel{width:100%;background:var(--surface);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:.28rem .45rem;font-size:.72rem;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%237a8ba0'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right .5rem center;padding-right:1.5rem;cursor:pointer}
+.c-sel:focus{outline:none;border-color:var(--accent)}
+.c-sel.ov{border-color:var(--blue)}
+.rm-btn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:4px;border:none;background:rgba(239,68,68,.18);color:var(--red);font-size:.72rem;flex-shrink:0;cursor:pointer;transition:background .15s}
+.rm-btn:hover{background:rgba(239,68,68,.42)}
+
+/*
+  NOT RECORDED CHECKBOX ROW
+  Always visible at the bottom of every photo card.
+  • Unchecked = normal photo in sequence
+  • Checked   = blank card replaces this slot, photo shifts down one slot
+*/
+.nr-row{
+  display:flex;align-items:center;gap:.4rem;
+  padding:.38rem .65rem .44rem;
+  border-top:1px solid var(--border);
+  background:rgba(0,0,0,.15);
+  cursor:pointer;transition:background .15s;
+  /* Always visible — never hidden */
+}
+.nr-row:hover{background:rgba(239,68,68,.09)}
+.nr-cb{width:14px;height:14px;accent-color:var(--red);flex-shrink:0;cursor:pointer}
+.nr-lbl{font-size:.7rem;font-weight:600;color:var(--muted);flex:1;cursor:pointer;transition:color .12s}
+.nr-row:hover .nr-lbl,.nr-row.is-checked .nr-lbl{color:var(--red)}
+
+/* ── BLANK CARD ──
+   Pure white placeholder. No checkbox — just shows the slot is empty.
+   The photo that belonged here has shifted down one slot.
+*/
+.blank-card{
+  background:#fff;border:2px dashed #ccc;border-radius:var(--r);
+  overflow:hidden;display:flex;flex-direction:column;
+}
+.blank-thumb-area{
+  width:100%;aspect-ratio:4/3;background:#f5f5f5;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:.5rem;border-bottom:1px solid #e8e8e8;
+}
+.blank-icon{font-size:2rem;opacity:.2}
+.blank-label-text{font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#bbb;font-family:var(--fm)}
+.blank-pos{position:absolute;top:.45rem;left:.45rem;background:rgba(200,200,200,.85);color:#999;border-radius:5px;font-family:var(--fm);font-size:.68rem;padding:1px 5px}
+.blank-body{padding:.5rem .65rem .55rem;background:#fff;flex:1;position:relative}
+.blank-seq-label{font-size:.78rem;color:#bbb;font-family:var(--fm);font-weight:600;text-decoration:line-through;text-decoration-color:#f59e0b;text-decoration-thickness:2px}
+.blank-note{font-size:.67rem;color:#ccc;margin-top:.2rem}
+
+/* EMPTY */
+#empty{text-align:center;padding:3rem 0;color:var(--muted);display:none}
+#empty.show{display:block}
+
+/* MODAL */
+#modal-wrap{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:1000}
+#modal-wrap.open{display:flex}
+#modal{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:2rem;max-width:460px;width:90%;box-shadow:0 4px 24px rgba(0,0,0,.45);animation:fup .2s ease}
+@keyframes fup{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+#modal h3{font-family:var(--fh);margin-bottom:.5rem}
+#modal p{color:var(--muted);font-size:.85rem;margin-bottom:1.25rem}
+#modal-acts{display:flex;gap:.65rem;justify-content:flex-end;margin-top:1rem}
+
+/* TOAST */
+#toasts{position:fixed;bottom:1.5rem;right:1.5rem;display:flex;flex-direction:column;gap:.5rem;z-index:2000;pointer-events:none}
+.toast{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:.65rem 1rem;font-size:.82rem;box-shadow:0 4px 24px rgba(0,0,0,.45);animation:tsi .22s ease,tfo 4.2s ease forwards;max-width:340px}
+.toast.ok {border-color:var(--green);color:var(--green)}
+.toast.err{border-color:var(--red);color:var(--red)}
+.toast.inf{border-color:var(--blue);color:var(--blue)}
+@keyframes tsi{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+@keyframes tfo{0%,70%{opacity:1}100%{opacity:0}}
+
+/* PROGRESS */
+#prog-wrap{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:3000}
+#prog-wrap.open{display:flex}
+#prog-box{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:2rem 2.5rem;text-align:center;min-width:260px}
+#prog-box h4{font-family:var(--fh);margin-bottom:1rem}
+#prog-track{background:var(--surface);border-radius:99px;height:8px;overflow:hidden}
+#prog-bar{height:100%;background:var(--accent);border-radius:99px;width:0%;transition:width .1s}
+#prog-lbl{font-size:.8rem;color:var(--muted);margin-top:.65rem}
+
+footer{text-align:center;color:var(--muted);font-size:.74rem;padding-top:2rem;border-top:1px solid var(--border);margin-top:2.5rem}
+
+@media(max-width:640px){
+  #grid{grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}
+  header{padding:1.2rem 0}
+  #lpanel{columns:2}
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">📐</div>
+      <div>
+        <h1>SurveySnap</h1>
+        <p>Field Photo Renamer</p>
+      </div>
+    </div>
+    <div class="hact">
+      <button class="btn b-ghost" id="btn-csv" disabled>⬇ Export CSV</button>
+      <button class="btn b-blue"  id="btn-zip" disabled>🗜 Download ZIP</button>
+    </div>
+  </header>
+
+  <div id="datebar">
+    <label for="gdate">Survey Date</label>
+    <input type="date" id="gdate"/>
+    <label for="city-id">City / PLSS ID</label>
+    <input type="text" id="city-id" placeholder="e.g. Plss049"/>
+    <span class="exif-note">EXIF dates show <span class="ebadge">EXIF</span> — click to use per image.</span>
+  </div>
+
+  <div id="dropzone">
+    <div class="dico">🖼️</div>
+    <h2>Drag &amp; drop photos here</h2>
+    <p>or <span class="browse" id="browse-btn">browse files</span> — JPG, PNG, HEIC, TIFF</p>
+    <input type="file" id="filein" accept="image/*" multiple/>
+  </div>
+
+  <div id="statsbar">
+    <div class="chip">Photos: <b id="ct-photos">0</b></div>
+    <div class="chip">Exported slots: <b id="ct-exported">0</b></div>
+    <div class="chip warn" id="chip-nr" style="display:none">Blank slots: <b id="ct-nr">0</b></div>
+    <button class="btn b-ghost" id="ltoggle">Show legend</button>
+    <button class="btn b-amber" id="btn-apply" style="display:none">✔ Apply Changes (<span id="ct-pending">0</span>)</button>
+    <button class="btn b-red" id="btn-clear" style="margin-left:auto">✕ Clear all</button>
+  </div>
+
+  <div id="lpanel"></div>
+  <div id="grid"></div>
+  <div id="empty" class="show">No images loaded yet.</div>
+
+</div>
+
+<!-- EXIF modal -->
+<div id="modal-wrap">
+  <div id="modal">
+    <h3>EXIF Date Found</h3>
+    <p id="modal-msg"></p>
+    <div id="modal-acts">
+      <button class="btn b-ghost" id="modal-no">Keep global date</button>
+      <button class="btn b-amber" id="modal-yes">Use EXIF date</button>
+    </div>
+  </div>
+</div>
+
+<!-- Progress -->
+<div id="prog-wrap">
+  <div id="prog-box">
+    <h4>Building ZIP…</h4>
+    <div id="prog-track"><div id="prog-bar"></div></div>
+    <div id="prog-lbl">0 / 0</div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<footer>SurveySnap — runs entirely in your browser. No data uploaded to any server.</footer>
+
+<script>
+'use strict';
+
+/* ══════════════════════════════════════════════════════════════
+   SEQUENCE LABELS
+   ══════════════════════════════════════════════════════════════ */
+const SEQ = (() => {
+  const list = [
+    'Monument Close-up',
+    'Looking North','Looking West','Looking South','Looking East'
+  ];
+  for (let i = 0; i < 26; i++) {
+    const L = String.fromCharCode(65 + i);
+    list.push(`Tie ${L}`, `Tie ${L} Close-up`);
+  }
+  function label(n) {
+    return n < list.length ? list[n] : `Extra_${n - list.length + 1}`;
+  }
+  return { list, label };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════
+   EXIF READER
+   ══════════════════════════════════════════════════════════════ */
+const EXIF = (() => {
+  async function readDate(file) {
+    return new Promise(r => {
+      const fr = new FileReader();
+      fr.onload  = e => { try { r(parse(new DataView(e.target.result))); } catch { r(null); } };
+      fr.onerror = () => r(null);
+      fr.readAsArrayBuffer(file.slice(0, 131072));
+    });
+  }
+  function parse(v) {
+    if (v.getUint16(0) !== 0xFFD8) return null;
+    let o = 2;
+    while (o < v.byteLength - 2) {
+      const m = v.getUint16(o);
+      if (m === 0xFFE1) return ifd(v, o + 4);
+      if ((m & 0xFF00) !== 0xFF00) break;
+      o += 2 + v.getUint16(o + 2);
+    }
+    return null;
+  }
+  function ifd(v, s) {
+    if ([0,1,2,3].map(i => String.fromCharCode(v.getUint8(s+i))).join('') !== 'Exif') return null;
+    const ts = s+6, le = v.getUint16(ts) === 0x4949;
+    const u16 = o => v.getUint16(ts+o,le), u32 = o => v.getUint32(ts+o,le);
+    const cnt = u16(u32(4));
+    for (let i = 0; i < cnt; i++) {
+      const eo = u32(4)+2+i*12, tag = u16(eo);
+      if (tag === 0x9003 || tag === 0x0132) {
+        const vo = u32(eo+8); let str = '';
+        for (let j = 0; j < 19; j++) str += String.fromCharCode(v.getUint8(ts+vo+j));
+        const m = str.match(/^(\d{4}):(\d{2}):(\d{2})/);
+        return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+      }
+    }
+    return null;
+  }
+  return { readDate };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════
+   STATE
+   ─────────────────────────────────────────────────────────────
+   imgs  : array of photo objects in display order
+           { id, file, objectUrl, originalName, exifDate, useExif, _override }
+
+   blanks: Set of SLOT NUMBERS that are marked "not recorded".
+           Slots are fixed chairs. Photos are people filling non-blank chairs.
+           Blank slot 3 means chair #3 is empty — the photo that would have
+           sat there slides into chair #4 instead. The chairs never move.
+   ══════════════════════════════════════════════════════════════ */
+const State = (() => {
+  let imgs = [], nid = 0;
+  const blanks = new Set(); // slot numbers, not photo IDs
+
+  function add(files) {
+    for (const f of files)
+      imgs.push({ id:nid++, file:f, objectUrl:URL.createObjectURL(f),
+                  originalName:f.name, exifDate:null, useExif:false, _override:null });
+  }
+  function remove(id) {
+    const e = imgs.find(i => i.id === id);
+    if (e) URL.revokeObjectURL(e.objectUrl);
+    imgs = imgs.filter(i => i.id !== id);
+    // No blank adjustment needed — blanks are slot-based, photos just
+    // re-fill the remaining open slots automatically on next render.
+  }
+  function swap(from, to) {
+    const [x] = imgs.splice(from, 1);
+    imgs.splice(to, 0, x);
+  }
+  function addBlankSlot(slot)    { blanks.add(slot); }
+  function removeBlankSlot(slot) { blanks.delete(slot); }
+  function hasBlankSlot(slot)    { return blanks.has(slot); }
+  function blankCount()          { return blanks.size; }
+  function setExif(id, d)        { const e = imgs.find(i=>i.id===id); if(e) e.exifDate=d; }
+  function setUseExif(id, v)     { const e = imgs.find(i=>i.id===id); if(e) e.useExif=!!v; }
+  function clear()               { imgs.forEach(i=>URL.revokeObjectURL(i.objectUrl)); imgs=[]; blanks.clear(); }
+  function all()                 { return imgs; }
+
+  return { add, remove, swap, addBlankSlot, removeBlankSlot, hasBlankSlot, blankCount, setExif, setUseExif, clear, all };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════
+   BUILD GRID ITEMS  — musical chairs model
+   ══════════════════════════════════════════════════════════════
+   Chairs (slots) are fixed and never move.
+   Photos (people) fill every chair that isn't blank, in order.
+
+   Total chairs = photos.length + number of blank slots.
+   Walk slot 0 → totalSlots-1:
+     • If this slot number is in State.blanks → blank card
+     • Otherwise → next photo from the queue fills this chair
+   ══════════════════════════════════════════════════════════════ */
+function buildGridItems(imgs) {
+  const items      = [];
+  const totalSlots = imgs.length + State.blankCount();
+  let   photoIdx   = 0;
+
+  for (let slot = 0; slot < totalSlots; slot++) {
+    if (State.hasBlankSlot(slot)) {
+      items.push({ type: 'blank', slot, label: SEQ.label(slot) });
+    } else {
+      if (photoIdx < imgs.length) {
+        items.push({ type: 'photo', slot, label: SEQ.label(slot), img: imgs[photoIdx++] });
+      }
+    }
+  }
+  return items;
+}
+
+
+/* ══════════════════════════════════════════════════════════════
+   TOAST
+   ══════════════════════════════════════════════════════════════ */
+function toast(msg, type='inf') {
+  const el = Object.assign(document.createElement('div'),
+    { className:`toast ${type}`, textContent:msg });
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 4400);
+}
+
+
+/* ══════════════════════════════════════════════════════════════
+   LABEL FORMATTER  →  filename-safe short form
+   Monument Close-up    → Monument_Closeup
+   Looking North/W/S/E  → LookingN / LookingW / LookingS / LookingE
+   Tie A                → TieA
+   Tie A Close-up       → TieA_Cls
+   Extra_1              → Extra_1
+   ══════════════════════════════════════════════════════════════ */
+function formatLabel(label) {
+  if (!label) return 'Unknown';
+  if (label === 'Monument Close-up') return 'Monument_Closeup';
+  const dir = { 'Looking North':'LookingN','Looking West':'LookingW',
+                'Looking South':'LookingS','Looking East':'LookingE' };
+  if (dir[label]) return dir[label];
+  const tc = label.match(/^Tie ([A-Z]) Close-up$/);
+  if (tc) return `Tie${tc[1]}_Cls`;
+  const t  = label.match(/^Tie ([A-Z])$/);
+  if (t)  return `Tie${t[1]}`;
+  return label.replace(/\s+/g,'_').replace(/[<>:"/\\|?*]/g,'');
+}
+
+function buildFilename(label, img) {
+  const raw  = (img.exifDate && img.useExif ? img.exifDate
+                : document.getElementById('gdate').value || '');
+  const date = raw.replace(/-/g,'') || 'YYYYMMDD';
+  const city = (document.getElementById('city-id').value || '').trim();
+  return [formatLabel(label), city, date].filter(Boolean).join('_') + '.jpg';
+}
+
+
+/* ══════════════════════════════════════════════════════════════
+   UI
+   ══════════════════════════════════════════════════════════════ */
+const UI = (() => {
+  const gridEl   = document.getElementById('grid');
+  const statsBar = document.getElementById('statsbar');
+  const ctPhotos = document.getElementById('ct-photos');
+  const ctExp    = document.getElementById('ct-exported');
+  const ctNR     = document.getElementById('ct-nr');
+  const chipNR   = document.getElementById('chip-nr');
+  const emptyEl  = document.getElementById('empty');
+  const btnCsv   = document.getElementById('btn-csv');
+  const btnZip   = document.getElementById('btn-zip');
+  const lpanel   = document.getElementById('lpanel');
+  const ltoggle  = document.getElementById('ltoggle');
+  const btnApply = document.getElementById('btn-apply');
+  const ctPend   = document.getElementById('ct-pending');
+
+  // Pending set: SLOT NUMBERS checked but not yet applied
+  const pending = new Set();
+
+  // Apply button commits all pending blank slots at once — one single render
+  btnApply.addEventListener('click', () => {
+    pending.forEach(slot => State.addBlankSlot(slot));
+    pending.clear();
+    render();
+    toast('Blank slots applied.', 'ok');
+  });
+
+  let dragSrcId = -1, dragSrcIdx = -1;
+
+  // Legend
+  lpanel.innerHTML = SEQ.list.map((s,i) =>
+    `<div>${i+1}. <strong>${s}</strong></div>`).join('');
+  ltoggle.onclick = () => {
+    lpanel.classList.toggle('open');
+    ltoggle.textContent = lpanel.classList.contains('open') ? 'Hide legend' : 'Show legend';
+  };
+
+  function buildOpts(cur) {
+    const all = [...SEQ.list, ...Array.from({length:10},(_,i)=>`Extra_${i+1}`)];
+    if (cur && !all.includes(cur)) all.push(cur);
+    return all.map(l => `<option value="${l}"${l===cur?' selected':''}>${l}</option>`).join('');
+  }
+
+  /* ── RENDER ── */
+  function render() {
+    const imgs  = State.all();
+    const items = buildGridItems(imgs);
+    const nrCount  = State.blankCount();
+    const exported = items.filter(i => i.type === 'photo').length;
+
+    ctPhotos.textContent = imgs.length;
+    ctExp.textContent    = exported;
+    ctNR.textContent     = nrCount;
+    chipNR.style.display  = nrCount > 0 ? '' : 'none';
+    statsBar.style.display = imgs.length > 0 ? 'flex' : 'none';
+    emptyEl.classList.toggle('show', imgs.length === 0);
+    btnCsv.disabled = btnZip.disabled = imgs.length === 0;
+
+    // Show Apply button only when there are pending (unchecked-but-not-applied) boxes
+    const pendCount = pending.size;
+    btnApply.style.display = pendCount > 0 ? '' : 'none';
+    ctPend.textContent = pendCount;
+
+    gridEl.innerHTML = '';
+    items.forEach(item => {
+      gridEl.appendChild(
+        item.type === 'blank' ? makeBlankCard(item) : makePhotoCard(item)
+      );
+    });
+  }
+
+  /* ── BLANK CARD ──────────────────────────────────────────────
+     Has a CHECKED checkbox. Unchecking removes the blank.
+     ─────────────────────────────────────────────────────────── */
+  function makeBlankCard({ slot, label }) {
+    const card = document.createElement('div');
+    card.className = 'blank-card';
+    card.style.position = 'relative';
+    card.innerHTML = `
+      <div class="blank-thumb-area">
+        <div class="blank-icon">📷</div>
+        <div class="blank-label-text">Not Recorded</div>
+      </div>
+      <span class="blank-pos">Slot ${slot + 1}</span>
+      <div class="blank-body">
+        <div class="blank-seq-label">${label}</div>
+        <div class="blank-note">Field photo not recorded at this position</div>
+      </div>
+      <label class="nr-row is-checked" title="Uncheck to restore this slot">
+        <input type="checkbox" class="nr-cb" checked/>
+        <span class="nr-lbl">Not recorded / wasted</span>
+      </label>`;
+
+    card.querySelector('.nr-cb').addEventListener('change', e => {
+      if (!e.target.checked) {
+        State.removeBlankSlot(slot);
+        render();
+      }
+    });
+
+    return card;
+  }
+
+  /* ── PHOTO CARD ──────────────────────────────────────────────
+     Checkbox is ALWAYS unchecked. Checking it calls addBlank(img.id)
+     which inserts a blank before this photo on next render, shifting
+     this photo and all subsequent photos down one slot.
+     ─────────────────────────────────────────────────────────── */
+  function makePhotoCard({ img, slot, label }) {
+    const card = document.createElement('div');
+    card.className = 'img-card' + (img.exifDate ? ' exif-present' : '');
+    card.dataset.id = img.id;
+    card.draggable  = true;
+
+    const dispLabel = img._override || label;
+    const fn        = buildFilename(dispLabel, img);
+
+    card.innerHTML = `
+      <img class="thumb" src="${img.objectUrl}" alt="" loading="lazy"/>
+      <span class="drag-h" aria-hidden="true">⠿</span>
+      <span class="pos-badge">#${slot + 1}</span>
+      <span class="exif-badge" style="display:${img.exifDate?'block':'none'}" title="Click to use EXIF date">EXIF</span>
+      <div class="cbody">
+        <div class="c-top">
+          <div class="c-orig" title="${img.originalName}">${img.originalName}</div>
+          <button class="rm-btn" title="Remove photo">✕</button>
+        </div>
+        <div class="c-new">${fn}</div>
+        <select class="c-sel ${img._override?'ov':''}">
+          ${buildOpts(dispLabel)}
+        </select>
+      </div>
+      <label class="nr-row" title="Check to mark not recorded — inserts blank above, shifts all following photos down">
+        <input type="checkbox" class="nr-cb"/>
+        <span class="nr-lbl">Not recorded / wasted</span>
+      </label>`;
+
+    // ── Drag to reorder ──
+    card.addEventListener('dragstart', e => {
+      dragSrcId  = img.id;
+      dragSrcIdx = State.all().findIndex(i => i.id === img.id);
+      card.classList.add('drag-src');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(img.id));
+    });
+    card.addEventListener('dragover',  e => { e.preventDefault(); card.classList.add('drag-over'); });
+    card.addEventListener('dragleave', ()  => card.classList.remove('drag-over'));
+    card.addEventListener('drop', e => {
+      e.preventDefault(); card.classList.remove('drag-over');
+      if (img.id === dragSrcId) return;
+      // Re-lookup both indices at drop time so reordering is always accurate
+      const srcIdx = State.all().findIndex(i => i.id === dragSrcId);
+      const dstIdx = State.all().findIndex(i => i.id === img.id);
+      if (srcIdx !== -1 && dstIdx !== -1) State.swap(srcIdx, dstIdx);
+      render();
+    });
+    card.addEventListener('dragend', () => {
+      gridEl.querySelectorAll('.img-card').forEach(c => c.classList.remove('drag-src','drag-over'));
+    });
+
+    // ── Label dropdown ──
+    card.querySelector('.c-sel').addEventListener('change', e => {
+      img._override = e.target.value || null;
+      e.target.classList.toggle('ov', !!img._override);
+      card.querySelector('.c-new').textContent = buildFilename(img._override || label, img);
+    });
+
+    // ── NOT RECORDED CHECKBOX ──
+    // Checking queues this SLOT NUMBER into pending — grid does NOT rebuild yet.
+    // Apply Changes button commits all pending slots at once.
+    card.querySelector('.nr-cb').addEventListener('change', e => {
+      if (e.target.checked) {
+        pending.add(slot);
+      } else {
+        pending.delete(slot);
+      }
+      const pendCount = pending.size;
+      btnApply.style.display = pendCount > 0 ? '' : 'none';
+      ctPend.textContent = pendCount;
+    });
+
+    // ── Remove ──
+    card.querySelector('.rm-btn').addEventListener('click', () => {
+      State.remove(img.id);
+      render();
+    });
+
+    // ── EXIF badge ──
+    if (img.exifDate) {
+      card.querySelector('.exif-badge').addEventListener('click', () => {
+        const ov = document.getElementById('modal-wrap');
+        document.getElementById('modal-msg').textContent =
+          `EXIF date: ${img.exifDate}. Use instead of global date?`;
+        ov.classList.add('open');
+        document.getElementById('modal-yes').onclick = () => {
+          State.setUseExif(img.id, true);
+          ov.classList.remove('open');
+          render();
+          toast('EXIF date applied.', 'ok');
+        };
+        document.getElementById('modal-no').onclick = () => ov.classList.remove('open');
+      });
+    }
+
+    return card;
+  }
+
+  function gdate() { return document.getElementById('gdate').value || ''; }
+  function gcity() { return (document.getElementById('city-id').value || '').trim(); }
+
+  return { render, gdate, gcity };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════
+   FILE HANDLER
+   ══════════════════════════════════════════════════════════════ */
+const FileHandler = (() => {
+  function init() {
+    const dz = document.getElementById('dropzone');
+    const fi = document.getElementById('filein');
+    document.getElementById('browse-btn').onclick = () => fi.click();
+    fi.addEventListener('change', e => { handle(e.target.files); fi.value = ''; });
+    dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('over'); });
+    dz.addEventListener('dragleave', ()  => dz.classList.remove('over'));
+    dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('over'); handle(e.dataTransfer.files); });
+  }
+  async function handle(list) {
+    if (!list || !list.length) return;
+    const valid = Array.from(list).filter(f => f.type.startsWith('image/'));
+    if (!valid.length) { toast('No image files found.', 'err'); return; }
+    State.add(valid);
+    UI.render();
+    toast(`${valid.length} image(s) added.`, 'ok');
+    const added = State.all().slice(-valid.length);
+    for (const e of added) {
+      const d = await EXIF.readDate(e.file);
+      if (d) { State.setExif(e.id, d); UI.render(); }
+    }
+  }
+  return { init };
+})();
+
+
+/* ══════════════════════════════════════════════════════════════
+   EXPORTER
+   ══════════════════════════════════════════════════════════════ */
+const Exporter = (() => {
+  document.getElementById('btn-csv').addEventListener('click', csv);
+  document.getElementById('btn-zip').addEventListener('click', zip);
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    if (!confirm('Clear all images?')) return;
+    State.clear(); UI.render(); toast('Cleared.', 'inf');
+  });
+  document.getElementById('gdate').addEventListener('change',  () => UI.render());
+  document.getElementById('city-id').addEventListener('input', () => UI.render());
+
+  function getItems() { return buildGridItems(State.all()); }
+
+  function csv() {
+    const items = getItems();
+    if (!items.length) return;
+    const rows = [['Original Filename','New Filename','Sequence Label','Status']];
+    items.forEach(item => {
+      if (item.type === 'photo') {
+        const lbl = item.img._override || item.label;
+        rows.push([item.img.originalName, buildFilename(lbl, item.img), lbl, 'exported']);
+      } else {
+        rows.push(['', '', item.label, 'NOT RECORDED — blank slot']);
+      }
+    });
+    const tag = [UI.gcity(), UI.gdate().replace(/-/g,'')].filter(Boolean).join('_') || 'survey';
+    dl(new Blob([rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n')], {type:'text/csv'}),
+       `survey_${tag}.csv`);
+    toast('CSV exported.', 'ok');
+  }
+
+  async function zip() {
+    const items = getItems();
+    if (!items.filter(i => i.type === 'photo').length) return;
+    const bar = document.getElementById('prog-bar');
+    const lbl = document.getElementById('prog-lbl');
+    const ov  = document.getElementById('prog-wrap');
+    bar.style.width = '0%'; ov.classList.add('open');
+    const z = new JSZip();
+    const total = items.length;
+
+    for (let i = 0; i < total; i++) {
+      const item = items[i];
+
+      if (item.type === 'photo') {
+        // Real photo — use actual file bytes
+        const label = item.img._override || item.label;
+        z.file(buildFilename(label, item.img), await item.img.file.arrayBuffer());
+      } else {
+        // Blank slot — generate a placeholder image via Canvas
+        const filename = buildBlankFilename(item.label);
+        const blob     = await makeBlankImage(item.label, filename);
+        z.file(filename, await blob.arrayBuffer());
+      }
+
+      bar.style.width = Math.round((i + 1) / total * 100) + '%';
+      lbl.textContent = `${i + 1} / ${total}`;
+      if (i % 10 === 0) await new Promise(r => setTimeout(r, 0));
+    }
+
+    ov.classList.remove('open');
+    const tag = [UI.gcity(), UI.gdate().replace(/-/g,'')].filter(Boolean).join('_') || 'survey';
+    dl(await z.generateAsync({type:'blob'}), `surveyload_PlSS${tag}.zip`);
+    toast('ZIP downloaded!', 'ok');
+  }
+
+  /* Generate a placeholder JPEG for a blank slot using Canvas */
+  function makeBlankImage(label, filename) {
+    return new Promise(resolve => {
+      const W = 3000, H = 4000;
+      const cvs = document.createElement('canvas');
+      cvs.width = W; cvs.height = H;
+      const ctx = cvs.getContext('2d');
+
+      // Background — light grey
+      ctx.fillStyle = '#f0f0f0';
+      ctx.fillRect(0, 0, W, H);
+
+      // Dashed border
+      ctx.setLineDash([18, 10]);
+      ctx.strokeStyle = '#bbb';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(24, 24, W - 48, H - 48);
+      ctx.setLineDash([]);
+
+      // Camera icon (drawn as simple shapes)
+      ctx.fillStyle = '#ccc';
+      ctx.beginPath();
+      // body
+      ctx.roundRect(W/2 - 90, H/2 - 130, 180, 130, 14);
+      ctx.fill();
+      // lens ring
+      ctx.beginPath();
+      ctx.arc(W/2, H/2 - 80, 40, 0, Math.PI * 2);
+      ctx.fillStyle = '#ddd';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(W/2, H/2 - 80, 25, 0, Math.PI * 2);
+      ctx.fillStyle = '#bbb';
+      ctx.fill();
+
+      // "Not Collected During Field Survey" heading
+      ctx.fillStyle = '#888';
+      ctx.font = 'bold 150px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Not Collected During Field Survey', W / 2, H / 2 + 230);
+
+      // Sequence label
+      ctx.fillStyle = '#aaa';
+      ctx.font = 'bold 60px Arial, sans-serif';
+      ctx.fillText(label, W / 2, H / 2 + 85);
+
+      // Date / city line
+      const dateVal = (document.getElementById('gdate').value || '').replace(/-/g,'') || 'MM/DD/YYYY';
+      const cityVal = (document.getElementById('city-id').value || '').trim();
+      const meta    = [cityVal, dateVal].filter(Boolean).join('  ·  ');
+      ctx.fillStyle = '#bbb';
+      ctx.font = '50px Arial, sans-serif';
+      ctx.fillText(meta, W / 2, H / 2 + 340);
+
+      // Filename at bottom
+      ctx.fillStyle = '#ccc';
+      ctx.font = '22px monospace';
+      ctx.fillText(filename, W / 2, H - 50);
+
+      cvs.toBlob(resolve, 'image/jpeg', 0.88);
+    });
+  }
+
+  function buildBlankFilename(label) {
+    const date = (document.getElementById('gdate').value || '').replace(/-/g,'') || 'MM/DD/YYYY';
+    const city = (document.getElementById('city-id').value || '').trim();
+    return [formatLabel(label), city, date].filter(Boolean).join('_') + '_NOT-RECORDED.jpg';
+  }
+
+  function dl(blob, name) {
+    const u = URL.createObjectURL(blob);
+    Object.assign(document.createElement('a'), {href:u, download:name}).click();
+    setTimeout(() => URL.revokeObjectURL(u), 5000);
+  }
+})();
+
+
+/* ══════════════════════════════════════════════════════════════
+   INIT
+   ══════════════════════════════════════════════════════════════ */
+document.getElementById('gdate').value = new Date().toISOString().slice(0, 10);
+FileHandler.init();
+UI.render();
+</script>
+</body>
+</html>
